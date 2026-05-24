@@ -119,6 +119,21 @@
     .fab:active { transform: scale(0.96); }
     .fab svg { width: 18px; height: 18px; stroke: var(--text); }
 
+    .topbar__right { display: flex; gap: var(--s-2); }
+    .fab.is-spinning svg { animation: fab-spin 0.9s linear infinite; }
+    @keyframes fab-spin { to { transform: rotate(360deg); } }
+
+    /* =========================================================
+       Opdaterings-bar (under topbar)
+       ========================================================= */
+    .updated-bar {
+      font-size: 12px;
+      color: var(--text-label);
+      padding: 2px 4px var(--s-3);
+      letter-spacing: 0.02em;
+    }
+    .updated-bar.is-loading { color: var(--bar); }
+
     /* =========================================================
        Kort-liste
        ========================================================= */
@@ -328,13 +343,23 @@
             <path d="M6 6 L18 18 M18 6 L6 18" />
           </svg>
         </button>
-        <button class="fab" id="btn-share" aria-label="Del">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 15 V4 M8 8 L12 4 L16 8" />
-            <path d="M5 13 V19 A2 2 0 0 0 7 21 H17 A2 2 0 0 0 19 19 V13" />
-          </svg>
-        </button>
+        <div class="topbar__right">
+          <button class="fab" id="btn-refresh" aria-label="Opdater">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12 A9 9 0 0 1 19 6 L21 4 M21 4 V9 H16" />
+              <path d="M21 12 A9 9 0 0 1 5 18 L3 20 M3 20 V15 H8" />
+            </svg>
+          </button>
+          <button class="fab" id="btn-share" aria-label="Del">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 15 V4 M8 8 L12 4 L16 8" />
+              <path d="M5 13 V19 A2 2 0 0 0 7 21 H17 A2 2 0 0 0 19 19 V13" />
+            </svg>
+          </button>
+        </div>
       </header>
+
+      <div class="updated-bar" id="updated-bar">Henter live data…</div>
 
       <div class="card-list" id="card-list">
         <!-- Kortene injiceres af JS -->
@@ -747,27 +772,44 @@ function buildBarsFromHistory(history, lo, hi) {
   });
 }
 
+function setUpdatedStatus(text, loading = false) {
+  const el = document.getElementById("updated-bar");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("is-loading", loading);
+}
+
+function formatTime(d) {
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
 async function refreshLive() {
   if (!WORKER_URL) return;
+  const btn = document.getElementById("btn-refresh");
+  btn?.classList.add("is-spinning");
+  setUpdatedStatus("Henter live data…", true);
+
   try {
-    const r = await fetch(WORKER_URL + "/indices");
-    if (!r.ok) return;
+    // Cache-bust så vi altid får friske tal
+    const r = await fetch(WORKER_URL + "/indices?t=" + Date.now());
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const data = await r.json();
     const live = data?.indices || {};
 
+    let updated = 0;
+    let failed  = 0;
+
     INDICES.forEach(idx => {
       const d = live[idx.id];
-      if (!d || d.error || !Number.isFinite(d.price)) return;
+      if (!d || d.error || !Number.isFinite(d.price)) { failed++; return; }
 
-      // Opdater visning af kurs
       idx.value = formatPrice(d.price, d.currency);
 
-      // Opdater søjler hvis vi har historik
       const bars = buildBarsFromHistory(d.history, d.lo, d.hi);
       if (bars && bars.length >= 3) idx.bars = bars;
 
-      // Dagens streg = nuværende kurs som position i 6-mdrs intervallet
-      // (samme skala som søjlerne: padded omkring midpoint)
       if (Number.isFinite(d.lo) && Number.isFinite(d.hi) && d.hi > d.lo) {
         const mid = (d.hi + d.lo) / 2;
         const padded = (d.hi - d.lo) * 1.15;
@@ -775,17 +817,30 @@ async function refreshLive() {
           0.5 + (d.price - mid) / padded
         ));
       }
+      updated++;
     });
 
     renderCardList();
+
+    const t = formatTime(new Date());
+    const msg = failed > 0
+      ? `Opdateret ${t} · ${updated}/${INDICES.length} live (${failed} fejlede)`
+      : `Opdateret ${t} · alle ${updated} live`;
+    setUpdatedStatus(msg, false);
   } catch (e) {
     console.warn("refreshLive failed:", e);
+    setUpdatedStatus("Kunne ikke hente live data — prøv igen", false);
+  } finally {
+    btn?.classList.remove("is-spinning");
   }
 }
 
-renderCardList();          // første render med default mockup-data
-refreshLive();             // overskriv med live data så snart de er hentet
-setInterval(refreshLive, 5 * 60 * 1000); // opdater hver 5. minut
+// Opdater-knap
+document.getElementById("btn-refresh")?.addEventListener("click", refreshLive);
+
+renderCardList();                        // første render (mockup mens vi henter)
+refreshLive();                           // hent live data nu
+setInterval(refreshLive, 5 * 60 * 1000); // og hver 5. minut
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
