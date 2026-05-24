@@ -314,6 +314,57 @@
       color: var(--text-soft);
     }
 
+    /* Detalje-graf: 30-dages linje */
+    .detail__chart {
+      margin-top: var(--s-5);
+      background: var(--surface-inner);
+      border-radius: var(--r-inner);
+      box-shadow: var(--shadow-inset);
+      padding: var(--s-4) var(--s-3) var(--s-3);
+      position: relative;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .detail__chart svg { width: 100%; height: 200px; display: block; }
+    .detail__chart-status {
+      font-size: 13px;
+      color: var(--text-label);
+    }
+    .chart-grid { stroke: var(--text-label); stroke-width: 0.4; opacity: 0.3; }
+    .chart-axis { fill: var(--text-label); font-size: 9px; }
+    .chart-line {
+      fill: none;
+      stroke: var(--bar);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .chart-area { fill: var(--bar); opacity: 0.10; }
+    .chart-today {
+      stroke: var(--bar-line);
+      stroke-width: 1.4;
+      stroke-dasharray: 3 3;
+    }
+    .chart-today-dot { fill: var(--bar-line); }
+
+    .detail__stats {
+      margin-top: var(--s-4);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--s-2);
+      font-size: 12px;
+    }
+    .stat {
+      background: var(--surface-inner);
+      border-radius: 12px;
+      padding: var(--s-3) var(--s-2);
+      text-align: center;
+    }
+    .stat__label { color: var(--text-label); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .stat__value { font-weight: 600; color: var(--text); margin-top: 2px; font-size: 14px; }
+
     /* Placeholder for Markeder/Rutine/Mine */
     .screen { display: none; padding-top: var(--s-2); }
     .screen.is-visible { display: block; }
@@ -378,10 +429,13 @@
       </div>
       <div class="detail__body">
         <div class="detail__big" id="detail-value">—</div>
-        <div class="detail__sub" id="detail-sub">—</div>
-        <div class="detail__hint" id="detail-hint">
-          Detaljevisning med pris, 50d og 200d kommer her.
+        <div class="detail__sub" id="detail-sub">Sidste 30 dage</div>
+
+        <div class="detail__chart" id="detail-chart">
+          <div class="detail__chart-status" id="detail-status">Henter…</div>
         </div>
+
+        <div class="detail__stats" id="detail-stats"></div>
       </div>
     </section>
 
@@ -712,10 +766,125 @@ function openDetail(id) {
   if (!idx) return;
   document.getElementById("detail-title").textContent = idx.name + " · " + idx.region;
   document.getElementById("detail-value").textContent = formatValue(idx.value);
-  document.getElementById("detail-sub").textContent = idx.theme + " · " + idx.signal;
+  document.getElementById("detail-sub").textContent = "Sidste 30 dage";
   screens.home.classList.add("is-hidden");
   Object.keys(screens).forEach(k => { if (k !== "home") screens[k].classList.remove("is-visible"); });
   detailScreen.classList.add("is-visible");
+
+  // Reset graf + stats, og hent daglig data
+  const chart = document.getElementById("detail-chart");
+  chart.innerHTML = '<div class="detail__chart-status" id="detail-status">Henter dagspriser…</div>';
+  document.getElementById("detail-stats").innerHTML = "";
+  loadDailyChart(id);
+}
+
+// =================================================================
+//   30-DAGES LINJE-GRAF (vises på detalje-skærm)
+// =================================================================
+async function loadDailyChart(id) {
+  const chartEl = document.getElementById("detail-chart");
+  const statsEl = document.getElementById("detail-stats");
+  try {
+    const r = await fetch(WORKER_URL + "/daily?id=" + id + "&t=" + Date.now());
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    if (!d.days?.length) throw new Error("ingen data");
+
+    chartEl.innerHTML = renderDailyChart(d);
+    statsEl.innerHTML = renderStats(d);
+  } catch (e) {
+    chartEl.innerHTML = '<div class="detail__chart-status">Kunne ikke hente — ' + String(e.message || e) + '</div>';
+  }
+}
+
+function renderDailyChart(d) {
+  const days = d.days;
+  const W = 320, H = 200;
+  const padL = 36, padR = 14, padT = 14, padB = 28;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
+
+  const lo = d.lo, hi = d.hi;
+  // tilføj 5% margin top/bund
+  const range = Math.max(hi - lo, 1e-9);
+  const yLo = lo - range * 0.08;
+  const yHi = hi + range * 0.08;
+  const yRange = yHi - yLo;
+
+  const xAt = i => padL + (i / Math.max(days.length - 1, 1)) * innerW;
+  const yAt = v => padT + (1 - (v - yLo) / yRange) * innerH;
+
+  // path
+  const linePts = days.map((p, i) => `${i === 0 ? "M" : "L"} ${xAt(i).toFixed(1)} ${yAt(p.close).toFixed(1)}`).join(" ");
+  const areaPts = `${linePts} L ${xAt(days.length - 1).toFixed(1)} ${padT + innerH} L ${xAt(0).toFixed(1)} ${padT + innerH} Z`;
+
+  // y-grid: 4 vandrette linjer + labels
+  const yTicks = 4;
+  const grid = [];
+  for (let i = 0; i <= yTicks; i++) {
+    const v = yLo + (yRange * i) / yTicks;
+    const y = yAt(v);
+    grid.push(`<line class="chart-grid" x1="${padL}" x2="${W - padR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" />`);
+    grid.push(`<text class="chart-axis" x="${padL - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end">${formatAxisNum(v)}</text>`);
+  }
+
+  // x-akse: vis dag-tal hver ~5 dage
+  const xLabels = [];
+  const step = Math.max(1, Math.round(days.length / 6));
+  for (let i = 0; i < days.length; i += step) {
+    xLabels.push(`<text class="chart-axis" x="${xAt(i).toFixed(1)}" y="${(H - padB + 14).toFixed(1)}" text-anchor="middle">${days[i].day}</text>`);
+  }
+  // sidste dag altid med
+  const lastI = days.length - 1;
+  if ((lastI % step) !== 0) {
+    xLabels.push(`<text class="chart-axis" x="${xAt(lastI).toFixed(1)}" y="${(H - padB + 14).toFixed(1)}" text-anchor="middle">${days[lastI].day}</text>`);
+  }
+
+  // dagens streg (vandret) + dot på sidste punkt
+  const today = days[lastI];
+  const todayY = yAt(today.close);
+  const todayLine = `<line class="chart-today" x1="${padL}" x2="${W - padR}" y1="${todayY.toFixed(1)}" y2="${todayY.toFixed(1)}" />`;
+  const todayDot = `<circle class="chart-today-dot" cx="${xAt(lastI).toFixed(1)}" cy="${todayY.toFixed(1)}" r="3" />`;
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      ${grid.join("")}
+      <path class="chart-area" d="${areaPts}" />
+      <path class="chart-line" d="${linePts}" />
+      ${todayLine}
+      ${todayDot}
+      ${xLabels.join("")}
+    </svg>
+  `;
+}
+
+function formatAxisNum(v) {
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("da-DK");
+  return v.toFixed(1);
+}
+
+function renderStats(d) {
+  const days = d.days;
+  const first = days[0].close;
+  const last  = days[days.length - 1].close;
+  const diff  = last - first;
+  const pct   = (diff / first) * 100;
+  const arrow = diff >= 0 ? "▲" : "▼";
+  const sign  = diff >= 0 ? "+" : "−";
+  return `
+    <div class="stat">
+      <div class="stat__label">Periode</div>
+      <div class="stat__value">${arrow} ${sign}${Math.abs(pct).toFixed(2)} %</div>
+    </div>
+    <div class="stat">
+      <div class="stat__label">Lav 30d</div>
+      <div class="stat__value">${formatAxisNum(d.lo)}</div>
+    </div>
+    <div class="stat">
+      <div class="stat__label">Høj 30d</div>
+      <div class="stat__value">${formatAxisNum(d.hi)}</div>
+    </div>
+  `;
 }
 
 document.querySelectorAll(".nav-item").forEach(b => {
