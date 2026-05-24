@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Markedstal" />
+  <meta name="theme-color" content="#f3f7f4" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>PJ Markedstal</title>
+  <style>
+    /* =========================================================
+       Design-tokens — matcher mockup-screenshots (beige, soft-UI)
+       ========================================================= */
+    :root {
+      /* Friskt, lyst farveskema — off-white med mint-accent */
+      --bg:            #f3f7f4;   /* sideflade — meget lys mint-tone */
+      --surface:       #ffffff;   /* kort-baggrund, rent hvidt */
+      --surface-inner: #eef6f0;   /* graf-boks — let mint */
+      --surface-chip:  #e5f1ea;   /* region-chip — frisk mint */
+      --surface-btn:   #ffffff;
+
+      /* Tekst */
+      --text:          #102a2a;   /* mørk teal-sort */
+      --text-soft:     #4a5a5a;
+      --text-faint:    #8aa0a0;
+      --text-label:    #7da89a;   /* "INDEKS • NORGE" — frisk mint-grå */
+
+      /* Søjler — friskt grøn-teal */
+      --bar:           #2cb67d;   /* mæt mintgrøn */
+      --bar-soft:      #4ec79a;
+      --bar-line:      #ff6b5e;   /* dagens kurs — frisk koral */
+
+      /* Accentfarve — koral til highlight */
+      --accent:        #ff6b5e;
+
+      /* Skygger — bløde og lyse */
+      --shadow-card:
+          0 1px 2px rgba(16, 42, 42, 0.04),
+          0 6px 18px rgba(16, 42, 42, 0.06);
+      --shadow-inset:
+          inset 0 1px 2px rgba(16, 42, 42, 0.06),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+      --shadow-chip:
+          inset 0 1px 1px rgba(255, 255, 255, 0.7),
+          0 1px 2px rgba(16, 42, 42, 0.06);
+      --shadow-fab:
+          0 1px 2px rgba(0, 0, 0, 0.05),
+          0 4px 12px rgba(16, 42, 42, 0.08);
+
+      /* Radii */
+      --r-card:  22px;
+      --r-inner: 16px;
+      --r-chip:  14px;
+      --r-fab:   999px;
+
+      /* Spacing */
+      --s-1: 4px;
+      --s-2: 8px;
+      --s-3: 12px;
+      --s-4: 16px;
+      --s-5: 20px;
+      --s-6: 24px;
+
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Text",
+              Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      padding:
+        env(safe-area-inset-top)
+        0
+        calc(env(safe-area-inset-bottom) + 72px)
+        0;
+      font-size: 16px;
+      line-height: 1.4;
+    }
+
+    .app {
+      max-width: 430px;
+      margin: 0 auto;
+      padding: 0 var(--s-4);
+    }
+
+    /* =========================================================
+       Topbar — X til venstre, del til højre (runde, hvide knapper)
+       ========================================================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--s-3) 0 var(--s-4);
+    }
+    .fab {
+      width: 40px; height: 40px;
+      border-radius: var(--r-fab);
+      background: var(--surface-btn);
+      border: 0;
+      box-shadow: var(--shadow-fab);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .fab:active { transform: scale(0.96); }
+    .fab svg { width: 18px; height: 18px; stroke: var(--text); }
+
+    /* =========================================================
+       Kort-liste
+       ========================================================= */
+    .card-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-4);
+      padding-bottom: var(--s-4);
+    }
+
+    .index-card {
+      position: relative;
+      background: var(--surface);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      padding: var(--s-4) var(--s-4) var(--s-5);
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: var(--s-3);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    .index-card:active { transform: scale(0.997); }
+
+    /* ----- Venstre kolonne: info ----- */
+    .index-card__info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .index-card__label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.1px;
+      color: var(--text-label);
+      text-transform: uppercase;
+    }
+    .index-card__name {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.2px;
+      margin-bottom: var(--s-4);
+    }
+    .index-card__value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .index-card__theme {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.25;
+      margin-top: 2px;
+    }
+    .index-card__signal {
+      font-size: 12px;
+      color: var(--text-soft);
+      margin-top: var(--s-2);
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .index-card__signal::before {
+      content: "•";
+      color: var(--text-faint);
+      font-size: 12px;
+    }
+
+    /* ----- Højre kolonne: graf + region-chip ----- */
+    .index-card__right {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--s-3);
+    }
+
+    .chart-box {
+      background: var(--surface-inner);
+      border-radius: var(--r-inner);
+      box-shadow: var(--shadow-inset);
+      padding: var(--s-2) var(--s-3) 4px;
+      height: 110px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-box svg {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .region-chip {
+      align-self: flex-end;
+      padding: 6px 16px;
+      border-radius: var(--r-chip);
+      background: var(--surface-chip);
+      box-shadow: var(--shadow-chip);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+    }
+
+    /* =========================================================
+       Bunnmeny — Hjem · Markeder · Rutine · Mine
+       ========================================================= */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: var(--bg);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 50;
+      border-top: 1px solid rgba(0,0,0,0.04);
+    }
+    .bottom-nav__inner {
+      max-width: 430px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 10px 0 10px;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 400;
+      cursor: pointer;
+    }
+    .nav-item svg {
+      width: 22px;
+      height: 22px;
+      stroke: var(--text);
+      fill: none;
+      stroke-width: 1.6;
+    }
+    .nav-item.is-active { font-weight: 600; }
+    .nav-item.is-active svg { stroke-width: 2; }
+
+    /* =========================================================
+       Detalje-skærm (skjult som standard, tilgængelig via klik)
+       ========================================================= */
+    .detail {
+      display: none;
+      padding-top: var(--s-2);
+    }
+    .detail.is-visible { display: block; }
+    .detail__top {
+      display: flex; align-items: center; gap: var(--s-3);
+      padding: var(--s-2) 0 var(--s-4);
+    }
+    .detail__title { font-size: 20px; font-weight: 700; }
+    .detail__body {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      padding: var(--s-5);
+    }
+    .detail__big { font-size: 36px; font-weight: 700; letter-spacing: -0.5px; }
+    .detail__sub { font-size: 14px; color: var(--text-soft); margin-top: 2px; }
+    .detail__hint {
+      margin-top: var(--s-4);
+      padding: var(--s-3);
+      background: var(--surface-inner);
+      border-radius: var(--r-inner);
+      box-shadow: var(--shadow-inset);
+      font-size: 14px;
+      color: var(--text-soft);
+    }
+
+    /* Placeholder for Markeder/Rutine/Mine */
+    .screen { display: none; padding-top: var(--s-2); }
+    .screen.is-visible { display: block; }
+    .screen__title { font-size: 22px; font-weight: 700; margin: var(--s-4) 0 var(--s-1); }
+    .screen__sub { font-size: 13px; color: var(--text-soft); margin-bottom: var(--s-4); }
+    .placeholder-card {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      padding: var(--s-5);
+      color: var(--text-soft);
+      font-size: 14px;
+    }
+
+    .home.is-hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ================= HJEM ================= -->
+    <section class="home" id="screen-home">
+
+      <header class="topbar">
+        <button class="fab" id="btn-close" aria-label="Luk">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6 L18 18 M18 6 L6 18" />
+          </svg>
+        </button>
+        <button class="fab" id="btn-share" aria-label="Del">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15 V4 M8 8 L12 4 L16 8" />
+            <path d="M5 13 V19 A2 2 0 0 0 7 21 H17 A2 2 0 0 0 19 19 V13" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="card-list" id="card-list">
+        <!-- Kortene injiceres af JS -->
+      </div>
+    </section>
+
+    <!-- ================= DETALJE ================= -->
+    <section class="detail" id="screen-detail">
+      <div class="detail__top">
+        <button class="fab" id="btn-back" aria-label="T
